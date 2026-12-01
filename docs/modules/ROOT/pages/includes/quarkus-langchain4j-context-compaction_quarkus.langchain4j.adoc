@@ -49,6 +49,27 @@ endif::add-copy-button-to-env-var[]
 |string
 |
 
+a|icon:lock[title=Fixed at build time] [[quarkus-langchain4j-context-compaction_quarkus-langchain4j-compaction-tool-output-pruning-decision-model-name]] [.property-path]##link:#quarkus-langchain4j-context-compaction_quarkus-langchain4j-compaction-tool-output-pruning-decision-model-name[`+++quarkus.langchain4j.compaction.tool-output-pruning.decision-model-name+++`]##
+ifdef::add-copy-button-to-config-props[]
+config_property_copy_button:+++quarkus.langchain4j.compaction.tool-output-pruning.decision-model-name+++[]
+endif::add-copy-button-to-config-props[]
+
+
+[.description]
+--
+Name of the decision model that selects the excerpts of pruned tool outputs, for the profiles setting `tool-output-pruning.preview=excerpts` (`quarkus.langchain4j.<provider>.<name>.++*++`). When not set, the default decision model is used, and the application must make it available, for example with `quarkus.langchain4j.decision-model.provider`.
+
+
+ifdef::add-copy-button-to-env-var[]
+Environment variable: env_var_with_copy_button:+++QUARKUS_LANGCHAIN4J_COMPACTION_TOOL_OUTPUT_PRUNING_DECISION_MODEL_NAME+++[]
+endif::add-copy-button-to-env-var[]
+ifndef::add-copy-button-to-env-var[]
+Environment variable: `+++QUARKUS_LANGCHAIN4J_COMPACTION_TOOL_OUTPUT_PRUNING_DECISION_MODEL_NAME+++`
+endif::add-copy-button-to-env-var[]
+--
+|string
+|
+
 a| [[quarkus-langchain4j-context-compaction_quarkus-langchain4j-compaction-enabled]] [.property-path]##link:#quarkus-langchain4j-context-compaction_quarkus-langchain4j-compaction-enabled[`+++quarkus.langchain4j.compaction.enabled+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.langchain4j.compaction.enabled+++[]
@@ -384,6 +405,27 @@ endif::add-copy-button-to-env-var[]
 --
 |int
 |`+++120+++`
+
+a| [[quarkus-langchain4j-context-compaction_quarkus-langchain4j-compaction-tool-output-pruning-preview]] [.property-path]##link:#quarkus-langchain4j-context-compaction_quarkus-langchain4j-compaction-tool-output-pruning-preview[`+++quarkus.langchain4j.compaction.tool-output-pruning.preview+++`]##
+ifdef::add-copy-button-to-config-props[]
+config_property_copy_button:+++quarkus.langchain4j.compaction.tool-output-pruning.preview+++[]
+endif::add-copy-button-to-config-props[]
+
+
+[.description]
+--
+How the preview of a stub is chosen. `prefix`: the first `preview-chars` characters of the output. `excerpts`: the parts of the output a decision model judges worth keeping, up to `preview-chars` characters. Each output is judged once, when it is first pruned; the application needs a decision model (see `quarkus.langchain4j.compaction.tool-output-pruning.decision-model-name`).
+
+
+ifdef::add-copy-button-to-env-var[]
+Environment variable: env_var_with_copy_button:+++QUARKUS_LANGCHAIN4J_COMPACTION_TOOL_OUTPUT_PRUNING_PREVIEW+++[]
+endif::add-copy-button-to-env-var[]
+ifndef::add-copy-button-to-env-var[]
+Environment variable: `+++QUARKUS_LANGCHAIN4J_COMPACTION_TOOL_OUTPUT_PRUNING_PREVIEW+++`
+endif::add-copy-button-to-env-var[]
+--
+a|`prefix`, `excerpts`
+|`+++prefix+++`
 
 a| [[quarkus-langchain4j-context-compaction_quarkus-langchain4j-compaction-tool-output-pruning-retrieval]] [.property-path]##link:#quarkus-langchain4j-context-compaction_quarkus-langchain4j-compaction-tool-output-pruning-retrieval[`+++quarkus.langchain4j.compaction.tool-output-pruning.retrieval+++`]##
 ifdef::add-copy-button-to-config-props[]
@@ -930,6 +972,27 @@ endif::add-copy-button-to-env-var[]
 --
 |int
 |`+++120+++`
+
+a| [[quarkus-langchain4j-context-compaction_quarkus-langchain4j-compaction-profiles-profile-name-tool-output-pruning-preview]] [.property-path]##link:#quarkus-langchain4j-context-compaction_quarkus-langchain4j-compaction-profiles-profile-name-tool-output-pruning-preview[`+++quarkus.langchain4j.compaction.profiles."profile-name".tool-output-pruning.preview+++`]##
+ifdef::add-copy-button-to-config-props[]
+config_property_copy_button:+++quarkus.langchain4j.compaction.profiles."profile-name".tool-output-pruning.preview+++[]
+endif::add-copy-button-to-config-props[]
+
+
+[.description]
+--
+How the preview of a stub is chosen. `prefix`: the first `preview-chars` characters of the output. `excerpts`: the parts of the output a decision model judges worth keeping, up to `preview-chars` characters. Each output is judged once, when it is first pruned; the application needs a decision model (see `quarkus.langchain4j.compaction.tool-output-pruning.decision-model-name`).
+
+
+ifdef::add-copy-button-to-env-var[]
+Environment variable: env_var_with_copy_button:+++QUARKUS_LANGCHAIN4J_COMPACTION_PROFILES__PROFILE_NAME__TOOL_OUTPUT_PRUNING_PREVIEW+++[]
+endif::add-copy-button-to-env-var[]
+ifndef::add-copy-button-to-env-var[]
+Environment variable: `+++QUARKUS_LANGCHAIN4J_COMPACTION_PROFILES__PROFILE_NAME__TOOL_OUTPUT_PRUNING_PREVIEW+++`
+endif::add-copy-button-to-env-var[]
+--
+a|`prefix`, `excerpts`
+|`+++prefix+++`
 
 a| [[quarkus-langchain4j-context-compaction_quarkus-langchain4j-compaction-profiles-profile-name-tool-output-pruning-retrieval]] [.property-path]##link:#quarkus-langchain4j-context-compaction_quarkus-langchain4j-compaction-profiles-profile-name-tool-output-pruning-retrieval[`+++quarkus.langchain4j.compaction.profiles."profile-name".tool-output-pruning.retrieval+++`]##
 ifdef::add-copy-button-to-config-props[]

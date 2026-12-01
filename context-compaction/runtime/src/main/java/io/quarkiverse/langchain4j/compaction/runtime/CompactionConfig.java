@@ -219,6 +219,15 @@ public interface CompactionConfig {
             int previewChars();
 
             /**
+             * How the preview of a stub is chosen. {@code prefix}: the first {@code preview-chars} characters of the
+             * output. {@code excerpts}: the parts of the output a decision model judges worth keeping, up to
+             * {@code preview-chars} characters. Each output is judged once, when it is first pruned; the application
+             * needs a decision model (see {@code quarkus.langchain4j.compaction.tool-output-pruning.decision-model-name}).
+             */
+            @WithDefault("prefix")
+            Preview preview();
+
+            /**
              * How the model can read a pruned output again. {@code none}: the stub only says that the output was
              * pruned, and the model calls the tool again if it needs it. {@code tool}: the stub gives a reference to
              * pass to the {@code retrieveToolOutput} tool; add {@code ArchivedToolOutputs} to the tools of the AI
@@ -230,6 +239,11 @@ public interface CompactionConfig {
             enum Retrieval {
                 NONE,
                 TOOL
+            }
+
+            enum Preview {
+                PREFIX,
+                EXCERPTS
             }
         }
 

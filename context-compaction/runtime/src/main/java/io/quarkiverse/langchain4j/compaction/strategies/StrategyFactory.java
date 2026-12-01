@@ -8,6 +8,7 @@ import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
+import dev.langchain4j.model.decision.DecisionModel;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import io.quarkiverse.langchain4j.compaction.CompactionException;
 import io.quarkiverse.langchain4j.compaction.CompactionStrategy;
@@ -29,15 +30,18 @@ public class StrategyFactory {
     private final ToolOutputArchive archive;
     private final CompactionModelsConfig models;
     private final Instance<EmbeddingModel> embeddingModels;
+    private final Instance<DecisionModel> decisionModels;
     private final Instance<CompactionStrategy> strategies;
 
     @Inject
     public StrategyFactory(Summarizer summarizer, ToolOutputArchive archive, CompactionModelsConfig models,
-            @Any Instance<EmbeddingModel> embeddingModels, @Any Instance<CompactionStrategy> strategies) {
+            @Any Instance<EmbeddingModel> embeddingModels, @Any Instance<DecisionModel> decisionModels,
+            @Any Instance<CompactionStrategy> strategies) {
         this.summarizer = summarizer;
         this.archive = archive;
         this.models = models;
         this.embeddingModels = embeddingModels;
+        this.decisionModels = decisionModels;
         this.strategies = strategies;
     }
 
@@ -50,7 +54,8 @@ public class StrategyFactory {
         return switch (id) {
             case Strategies.MESSAGE_WINDOW -> new MessageWindowStrategy(profile);
             case Strategies.TOKEN_WINDOW -> new TokenWindowStrategy();
-            case Strategies.TOOL_OUTPUT_PRUNING -> new ToolOutputPruningStrategy(profile, archive);
+            case Strategies.TOOL_OUTPUT_PRUNING -> new ToolOutputPruningStrategy(profile, archive,
+                    ToolOutputPruningStrategy.select(profile, models, decisionModels));
             case Strategies.DUPLICATE_COLLAPSE -> new DuplicateCollapseStrategy();
             case Strategies.ROLLING_SUMMARY -> new RollingSummaryStrategy(profile, summarizer);
             case Strategies.ANCHORED_SUMMARY -> new AnchoredSummaryStrategy(profile, summarizer);

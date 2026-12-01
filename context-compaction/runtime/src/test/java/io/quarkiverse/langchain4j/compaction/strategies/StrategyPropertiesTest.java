@@ -35,6 +35,8 @@ class StrategyPropertiesTest {
 
     static final int SEEDS = 300;
     static final Instant NOW = Instant.parse("2026-10-20T12:00:00Z");
+    /** tool output pruning with {@code preview=excerpts} */
+    static final String EXCERPTS = Strategies.TOOL_OUTPUT_PRUNING + " (excerpts)";
 
     /**
      * Fresh instances for each conversation: strategies are stateless, but this keeps the test honest if one is not.
@@ -45,6 +47,14 @@ class StrategyPropertiesTest {
         strategies.put(Strategies.TOKEN_WINDOW, TokenWindowStrategy::new);
         strategies.put(Strategies.TOOL_OUTPUT_PRUNING, () -> new ToolOutputPruningStrategy(
                 new ToolOutputPruningStrategy.Options(2, 200, 50), new InMemoryToolOutputArchive()));
+        strategies.put(EXCERPTS, new Supplier<CompactionStrategy>() {
+            @Override
+            public CompactionStrategy get() {
+                // the stub decision model keeps the chunks containing an "e"
+                return new ToolOutputPruningStrategy(new ToolOutputPruningStrategy.Options(2, 200, 50, false, true),
+                        new InMemoryToolOutputArchive(), new Fixtures.RecordingDecisionModel().yes("e", 0.9));
+            }
+        });
         strategies.put(Strategies.DUPLICATE_COLLAPSE, DuplicateCollapseStrategy::new);
         strategies.put(Strategies.ROLLING_SUMMARY, () -> new RollingSummaryStrategy(
                 new RollingSummaryStrategy.Options(3, 100), new Fixtures.RecordingSummarizer()));

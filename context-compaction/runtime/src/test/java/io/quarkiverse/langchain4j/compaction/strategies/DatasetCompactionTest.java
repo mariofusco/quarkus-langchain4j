@@ -36,6 +36,10 @@ class DatasetCompactionTest {
         strategies.put(Strategies.TOKEN_WINDOW, new TokenWindowStrategy());
         strategies.put(Strategies.TOOL_OUTPUT_PRUNING,
                 new ToolOutputPruningStrategy(new ToolOutputPruningStrategy.Options(2, 200, 120), archive));
+        // preview=excerpts, with a stub decision model keeping the chunks with an order or a tracking number
+        strategies.put(StrategyPropertiesTest.EXCERPTS,
+                new ToolOutputPruningStrategy(new ToolOutputPruningStrategy.Options(2, 200, 120, false, true), archive,
+                        new Fixtures.RecordingDecisionModel().yes("ORD-", 0.9).yes("TRK-", 0.8)));
         strategies.put(Strategies.DUPLICATE_COLLAPSE, new DuplicateCollapseStrategy());
         strategies.put(Strategies.ROLLING_SUMMARY,
                 new RollingSummaryStrategy(new RollingSummaryStrategy.Options(4, 250), summarizer));
@@ -57,6 +61,7 @@ class DatasetCompactionTest {
     @CsvSource({
             // id, messages and tokens without the system message
             "tool-output-pruning, 127, 3894",
+            "tool-output-pruning (excerpts), 127, 3227",
             "duplicate-collapse,  111, 13389",
             "token-window,         37, 3920",
             "relevance,            35, 1548",

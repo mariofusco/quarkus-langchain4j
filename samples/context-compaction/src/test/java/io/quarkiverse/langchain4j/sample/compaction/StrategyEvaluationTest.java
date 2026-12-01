@@ -41,11 +41,29 @@ import io.quarkus.test.junit.QuarkusTest;
  * {@code duplicate-collapse} is not evaluated alone: it only removes identical tool calls, so on its own it cannot bring
  * this conversation under the usable window (the replay would fail with a {@code CompactionException}). It runs as a
  * step of the pipeline.
+ * <p>
+ * The last four profiles compare what stays in the stub of a pruned tool output, with 300 characters each: the first
+ * characters of the output ({@code tool-output-prefix-300}), the excerpts selected by a decision model
+ * ({@code tool-output-excerpts}, and {@code pipeline-excerpts} for the default pipeline) and a digest written by the
+ * summarizer model ({@code tool-output-digest}, see {@link ToolOutputDigestStrategy}). They differ on the facts that only
+ * a tool output states, so the summary also gives the recall on the {@link #TOOL_ONLY_QUESTIONS}. The excerpts need a
+ * Quarkus LangChain4j version newer than 2.0.0: add {@code -Dquarkus-langchain4j.version=999-SNAPSHOT} after installing
+ * the snapshot. With 2.0.0 the {@code preview} property is ignored, and the excerpts rows repeat the prefix ones.
  */
 @QuarkusTest
 @EnabledIfEnvironmentVariable(named = "QUARKUS_LANGCHAIN4J_OPENAI_API_KEY", matches = ".+")
 @EnabledIfSystemProperty(named = "evaluate-strategies", matches = "true")
 class StrategyEvaluationTest {
+
+    /**
+     * The questions whose answer no user nor assistant message states: the commit is only in the output of
+     * {@code listDeployments}, the previous limit in the outputs of {@code queryLogs} and {@code diffConfig}, and the
+     * on-call engineer in the output of {@code readRunbook}.
+     */
+    static final List<String> TOOL_ONLY_QUESTIONS = List.of(
+            "Which commit introduced the problem?",
+            "What was the card vault connection limit before the faulty release?",
+            "Who is on call for the card vault team?");
 
     @Inject
     @AnswerModel
@@ -65,7 +83,8 @@ class StrategyEvaluationTest {
 
     @CompactionEvaluation(conversation = "conversations/outage.jsonl", questions = "conversations/outage.questions.json", profiles = {
             "token-window", "message-window", "tool-output-pruning", "rolling-summary", "anchored-summary", "time-decay",
-            "relevance", "pipeline" }, repeats = 3)
+            "relevance", "pipeline", "tool-output-prefix-300", "tool-output-excerpts", "tool-output-digest",
+            "pipeline-excerpts" }, repeats = 3)
     void outage(CompactionEvaluationReport report) throws IOException {
         Path file = Path.of("target/compaction-evaluation/StrategyEvaluationTest-summary.md");
         Files.createDirectories(file.getParent());
@@ -77,15 +96,18 @@ class StrategyEvaluationTest {
     private String summary(CompactionEvaluationReport report) {
         StringBuilder md = new StringBuilder("# Compaction strategies on the outage conversation\n\n");
         md.append("Budget: 6000-token window, 1000 reserved, trigger 80%, target 60%. Latency is the time spent")
-                .append(" compacting while replaying the conversation, including summarizer and embedding calls.\n\n");
-        md.append("| Strategy | Token savings | Recall | Compactions | Latency total | Latency max |\n");
-        md.append("| --- | ---: | ---: | ---: | ---: | ---: |\n");
+                .append(" compacting while replaying the conversation, including summarizer, embedding and decision")
+                .append(" model calls. Tool-only recall is the recall on the ").append(TOOL_ONLY_QUESTIONS.size())
+                .append(" questions whose answer only a tool output states.\n\n");
+        md.append("| Strategy | Token savings | Recall | Tool-only recall | Compactions | Latency total | Latency max |\n");
+        md.append("| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n");
         for (Result r : report.results()) {
             List<CompactionReport> runs = latencies.of(r.name());
             long total = runs.stream().mapToLong(c -> c.duration().toMillis()).sum();
             long max = runs.stream().mapToLong(c -> c.duration().toMillis()).max().orElse(0);
-            md.append(String.format(Locale.ROOT, "| %s | %.0f%% | %.0f%% | %d | %d ms | %d ms |%n", r.name(),
-                    r.savings() * 100, r.recall() * 100, r.compactions(), total, max));
+            md.append(String.format(Locale.ROOT, "| %s | %.0f%% | %.0f%% | %.0f%% | %d | %d ms | %d ms |%n", r.name(),
+                    r.savings() * 100, r.recall() * 100, toolOnlyRecall(report, r.name()) * 100, r.compactions(), total,
+                    max));
         }
         // what each strategy did, to explain the numbers (e.g. which pipeline steps ran, which similarity relevance used)
         md.append("\n## Last compaction notes\n\n");
@@ -96,6 +118,21 @@ class StrategyEvaluationTest {
             }
         }
         return md.toString();
+    }
+
+    /**
+     * @return the mean grade of the answers given with the view of the profile to the {@link #TOOL_ONLY_QUESTIONS}
+     */
+    private static double toolOnlyRecall(CompactionEvaluationReport report, String profile) {
+        double total = 0;
+        int count = 0;
+        for (CompactionEvaluationReport.Answer answer : report.answers()) {
+            if (answer.view().equals(profile) && TOOL_ONLY_QUESTIONS.contains(answer.question())) {
+                total += answer.grade().score;
+                count++;
+            }
+        }
+        return count == 0 ? Double.NaN : total / count;
     }
 
     /**

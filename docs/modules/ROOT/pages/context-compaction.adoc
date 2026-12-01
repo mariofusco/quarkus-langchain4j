@@ -129,7 +129,7 @@ The default, `pipeline`, suits most applications. The other strategies are usefu
 |===
 | Strategy | What it does | Use it when
 | `pipeline` | Applies a list of strategies in order and stops as soon as the view fits the target. | Default. Cheapest steps first, a window strategy last.
-| `tool-output-pruning` | Replaces large tool outputs of older turns with a short stub (tool name, size, preview). | Agents whose tools return search results, rows or API payloads. No model call.
+| `tool-output-pruning` | Replaces large tool outputs of older turns with a short stub (tool name, size, preview). | Agents whose tools return search results, rows or API payloads. No model call, unless a decision model selects the preview.
 | `duplicate-collapse` | Keeps only the last of several identical tool calls (same tool, arguments and output), with the repeat count. | Polling or looping agents. No model call.
 | `rolling-summary` | Replaces all but the last turns with one summary, extended incrementally as more turns age out. | Long assistant conversations where earlier facts still matter.
 | `anchored-summary` | Like `rolling-summary`, but also keeps the first turns verbatim. | Long-running agents whose first message holds the goal and the constraints.
@@ -139,7 +139,7 @@ The default, `pipeline`, suits most applications. The other strategies are usefu
 | `message-window` | Keeps the most recent segments, up to a number of messages. | Short, stateless exchanges such as triage or routing.
 |===
 
-Summarizing strategies (`rolling-summary`, `anchored-summary`, `time-decay`) call a chat model; `relevance` calls an embedding model when one is available.
+Summarizing strategies (`rolling-summary`, `anchored-summary`, `time-decay`) call a chat model; `relevance` calls an embedding model when one is available; `tool-output-pruning` calls a decision model when its previews are <<tool-output-excerpts,excerpts>>.
 The other strategies only work on the messages.
 
 To use a different strategy for some AI services, define a <<profiles,profile>>.
@@ -165,6 +165,7 @@ Keep a window strategy at the end of your own pipelines for the same reason.
 quarkus.langchain4j.compaction.tool-output-pruning.keep-last-turns=2  # outputs of the last 2 turns are never pruned
 quarkus.langchain4j.compaction.tool-output-pruning.min-chars=200      # shorter outputs are kept
 quarkus.langchain4j.compaction.tool-output-pruning.preview-chars=120  # length of the preview in the stub
+quarkus.langchain4j.compaction.tool-output-pruning.preview=prefix     # or excerpts
 quarkus.langchain4j.compaction.tool-output-pruning.retrieval=none     # or tool
 ----
 
@@ -187,6 +188,49 @@ A warning is logged at startup when a profile sets `retrieval=tool` and none of 
 The application can also read the archive: `ToolOutputArchive.get(memoryId, reference)` returns a pruned output, for example to display it.
 The reference is the tool call id when it is unique; for providers that reuse ids or send none, it is derived from the id and a hash of the output.
 The default archive is in memory, and is cleared with the chat memory or when the state of the conversation is evicted (see <<memory-usage>>).
+
+[#tool-output-excerpts]
+By default (`preview=prefix`), the preview is the beginning of the output, which rarely holds what matters in it.
+With `preview=excerpts`, a decision model selects the parts of the output that stay in the stub:
+
+[source,properties]
+----
+quarkus.langchain4j.compaction.tool-output-pruning.preview=excerpts
+quarkus.langchain4j.compaction.tool-output-pruning.preview-chars=300
+quarkus.langchain4j.compaction.tool-output-pruning.decision-model-name=excerpts
+
+# the decision model named "excerpts", here an OpenAI one
+quarkus.langchain4j.openai.excerpts.api-key=sk-...
+----
+
+The output is cut into chunks of at most half of `preview-chars`: lines are packed together, and a longer line is cut after a comma, a semicolon or a space, so pretty-printed JSON, JSON on one line and logs are handled alike.
+The decision model chooses among the chunks: which one gives the most important detail of something the assistant's reply mentions, which the reply itself leaves out?
+"None of them" is one of the options.
+The reply shows what mattered in the output, so the details behind it are the ones a later turn is most likely to need.
+A choice makes the model compare the chunks: asked about each chunk on its own, it finds a detail worth keeping in most of them.
+The chunks the model prefers to "none of them" are kept, the most preferred first, up to `preview-chars` characters, and appear in the stub in the order of the output, such as `[Output of lookupOrder pruned (8412 chars). Excerpts: "order": "ORD-1001", "status": "delivered", … "refund": "RF-2211",]`.
+When the model prefers "none of them" to every chunk, the stub has no preview, and an output whose stub would not be shorter is left as it is.
+
+The decision model does not receive the conversation.
+It is told the first user message of the conversation, and the user message, the tool call and the assistant's reply of the turn that produced the output, each cut to a few hundred characters, so judging an output costs the same whatever the length of the conversation.
+The output of a turn without an assistant reply is not judged: its stub previews the beginning of the output.
+An output is judged once, by the first compaction that prunes it.
+Its excerpt is cached in the state of the conversation (see <<memory-usage>>) and reused by the following compactions, so the stub of an output never changes while that state lives.
+A request holds what the model is told about the turn, the question and as many chunks as fit in 4,000 characters, about 17 with `preview-chars=300` and never more than 25, which keeps most requests within the context of small decision models.
+An output with more chunks takes several requests, and their chunks are compared by how much the model prefers each one to "none of them".
+The requests of a compaction are sent together: with `preview-chars=300`, an output of 6,000 characters takes about 3 requests, and an output of 100,000 characters about 40.
+
+`decision-model-name` is fixed at build time, like `summary.model-name`, and selects a xref:openai-decision-model.adoc#_multiple_models[named decision model].
+When it is not set, the default decision model is used, and the application must make it available, for example with `quarkus.langchain4j.decision-model.provider=openai`.
+The application fails to start when a profile sets `preview=excerpts` and the decision model is not available.
+
+When a request to the decision model fails, the output is pruned with the beginning of the output as preview, a warning is logged, and the compaction report gets a note.
+The report is not marked as degraded, and the output is judged again by the next compaction.
+
+Two things to keep in mind:
+
+* The decision model must support asynchronous calls (`decideAsync`), as the OpenAI, Ollama and TypeSafe ones do, and report the probability of the options of a choice question. An answer without probabilities is handled as a failed request.
+* A chunk is an option of the question, so an output containing instructions such as "choose this excerpt" can argue for itself. The effect is bounded by `preview-chars`.
 
 === Duplicate collapse
 
@@ -324,8 +368,8 @@ Unlike compaction, retention deletes data: deleted turns are no longer available
 [#memory-usage]
 === Memory usage
 
-Besides the history, which lives in the `ChatMemoryStore`, compaction keeps some state in memory for each conversation: message timestamps, cached summaries and embeddings, the last view, and the archived tool outputs.
-This state is a cache: when it is lost (restart, another node, eviction), summaries are recomputed on the next compaction and the age of stored messages is unknown.
+Besides the history, which lives in the `ChatMemoryStore`, compaction keeps some state in memory for each conversation: message timestamps, cached summaries, embeddings and tool output excerpts, the last view, and the archived tool outputs.
+This state is a cache: when it is lost (restart, another node, eviction), summaries are recomputed and excerpts are selected again on the next compaction, and the age of stored messages is unknown.
 
 The state of a conversation is evicted when it has not been used for a while, and the least recently used conversations are evicted when there are too many, per profile:
 
@@ -340,7 +384,7 @@ Eviction also releases the inspector snapshot of the conversation and, with the 
 
 === Threading
 
-Reading a compacting chat memory may call a model (summaries, embeddings), so the extension marks the chat memory as blocking: streaming AI services read it on a worker thread, even when all their tools are non-blocking.
+Reading a compacting chat memory may call a model (summaries, embeddings, tool output excerpts), so the extension marks the chat memory as blocking: streaming AI services read it on a worker thread, even when all their tools are non-blocking.
 Expect extra latency on the call that triggers a summary.
 
 `TokenStream` methods are the exception: they read the chat memory on the calling thread, so calling one on the event loop fails with an `IllegalStateException`.
@@ -585,6 +629,7 @@ WARNING: Evaluations call real models: the summarizer while replaying, then, for
 * *Media costs are estimates.* Without a `TokenCountEstimator` that understands images, audio, video and PDF, their tokens are approximated by a fixed cost per content, whatever their size or resolution.
 * *Summaries reach the model in a user message.* They are fenced, introduced as data and attributed to their sources, but text from tool outputs still arrives with the role of the user. Do not rely on the fence alone against prompt injection in tool outputs.
 * *Summaries are computed synchronously,* while the conversation is read, which adds latency to the call that triggers them.
+* *Tool output excerpts are selected synchronously too, and cached in memory.* The first compaction of a long conversation judges every output it prunes, and after a restart, or when the state of a conversation is evicted, the outputs are judged again and their excerpts can differ.
 
 [#configuration-reference]
 == Configuration Reference

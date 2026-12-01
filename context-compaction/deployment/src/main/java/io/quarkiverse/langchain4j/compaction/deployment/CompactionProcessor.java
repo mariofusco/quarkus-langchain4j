@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -52,6 +53,7 @@ import io.quarkiverse.langchain4j.compaction.strategies.ToolOutputPruningStrateg
 import io.quarkiverse.langchain4j.deployment.BlockingChatMemoryBuildItem;
 import io.quarkiverse.langchain4j.deployment.DeclarativeAiServiceBuildItem;
 import io.quarkiverse.langchain4j.deployment.RequestChatModelBeanBuildItem;
+import io.quarkiverse.langchain4j.deployment.RequestDecisionModelBeanBuildItem;
 import io.quarkiverse.langchain4j.runtime.NamedConfigUtil;
 import io.quarkus.arc.deployment.AdditionalBeanBuildItem;
 import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
@@ -92,6 +94,19 @@ class CompactionProcessor {
     @BuildStep
     RequestChatModelBeanBuildItem requestSummaryModel(CompactionModelsConfig config) {
         return new RequestChatModelBeanBuildItem(config.summary().modelName().orElse(NamedConfigUtil.DEFAULT_NAME));
+    }
+
+    /**
+     * The decision model selecting the excerpts of pruned tool outputs is looked up dynamically too. It is only
+     * requested when it is named: requesting the default one would fail the build of every application without a
+     * decision model provider.
+     */
+    @BuildStep
+    void requestExcerptsModel(CompactionModelsConfig config, BuildProducer<RequestDecisionModelBeanBuildItem> requests) {
+        Optional<String> name = config.toolOutputPruning().decisionModelName();
+        if (name.isPresent()) {
+            requests.produce(new RequestDecisionModelBeanBuildItem(name.get()));
+        }
     }
 
     /**

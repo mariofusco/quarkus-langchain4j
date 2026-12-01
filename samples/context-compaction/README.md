@@ -116,6 +116,39 @@ compacting (including summarizer and embedding calls); `StrategyEvaluationTest-o
 under the window by itself. `relevance` selects old turns by similarity to the latest user message when compaction
 runs, not to the recall question, so this evaluation underestimates it.
 
+### What stays of a pruned tool output
+
+The last four rows of the summary compare what the stub of a pruned tool output holds, with 300 characters each:
+
+| Profile | The stub holds |
+| --- | --- |
+| `tool-output-prefix-300` | the first 300 characters of the output (the control) |
+| `tool-output-excerpts` | the parts of the output a decision model judges worth keeping (`tool-output-pruning.preview=excerpts`) |
+| `tool-output-digest` | a digest written by the summarizer model (`ToolOutputDigestStrategy`, a custom strategy in `src/test`) |
+| `pipeline-excerpts` | the excerpts, in the default pipeline |
+
+These profiles can only differ on the facts that no message states, only a tool output: the commit, the previous pool
+limit and the card vault on-call. The "Tool-only recall" column of the summary is the recall on these three questions,
+so one question is 33 points.
+
+The excerpts are not in Quarkus LangChain4j 2.0.0. Install the snapshot from the root of the repository, then run the
+test with it:
+
+```shell
+./mvnw install -DskipTests -am -pl context-compaction/deployment,testing/evaluation/evaluation-compaction,model-providers/openai/openai-vanilla/deployment
+cd samples/context-compaction
+mvn test -Dtest=StrategyEvaluationTest -Devaluate-strategies=true -Dquarkus-langchain4j.version=999-SNAPSHOT
+```
+
+With 2.0.0 the `preview` property is ignored, and the two excerpts rows repeat the prefix. The decision model is the
+default OpenAI one, configured under the name `excerpts` (`%test.quarkus.langchain4j.openai.excerpts.*`): the API key
+needs access to the OpenAI Decisions API.
+
+The excerpts are worth their decision model when `tool-output-excerpts` beats `tool-output-prefix-300` by at least one
+of the three questions, with token savings within 3 points of it and a "Latency max" under one second. Each profile is
+replayed once, and the decision model varies from one run to the next, as the grading does: run the test again when
+the result is at the edge.
+
 ## Things to try
 
 * Lower `quarkus.langchain4j.compaction.budget.context-window` to `5000`: pruning is no longer enough, and the

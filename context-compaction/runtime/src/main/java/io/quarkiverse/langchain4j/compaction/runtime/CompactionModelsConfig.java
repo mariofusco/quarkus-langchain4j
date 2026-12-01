@@ -24,6 +24,21 @@ public interface CompactionModelsConfig {
      */
     Relevance relevance();
 
+    /**
+     * Tool output pruning.
+     */
+    ToolOutputPruning toolOutputPruning();
+
+    interface ToolOutputPruning {
+        /**
+         * Name of the decision model that selects the excerpts of pruned tool outputs, for the profiles setting
+         * {@code tool-output-pruning.preview=excerpts} ({@code quarkus.langchain4j.<provider>.<name>.*}). When not set,
+         * the default decision model is used, and the application must make it available, for example with
+         * {@code quarkus.langchain4j.decision-model.provider}.
+         */
+        Optional<String> decisionModelName();
+    }
+
     interface Summary {
         /**
          * Name of the chat model used to summarize ({@code quarkus.langchain4j.<provider>.<name>.*}). Uses the default
